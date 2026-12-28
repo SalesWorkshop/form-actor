@@ -36,10 +36,12 @@ button{font-family:inherit;cursor:pointer;-webkit-tap-highlight-color:transparen
   background:radial-gradient(circle at 50% 0,#7a1222 0 8.5px,var(--gold) 9px 10.5px,transparent 11px) 0 0/24px 12px repeat-x;filter:drop-shadow(0 3px 3px rgba(0,0,0,.35))}
 .topbar-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px 2px;max-width:760px;margin:0 auto}
 .brand{display:flex;align-items:center;gap:10px}
-.brand-ico{width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--gold-l);background:radial-gradient(circle at 50% 30%,#3a0812,#250510);box-shadow:0 0 0 1.5px var(--gold),0 0 14px rgba(241,215,122,.3)}
+.brand-ico{flex:none;width:38px;height:38px;border-radius:50%;display:flex;align-items:center;justify-content:center;color:var(--gold-l);background:radial-gradient(circle at 50% 30%,#3a0812,#250510);box-shadow:0 0 0 1.5px var(--gold),0 0 14px rgba(241,215,122,.3)}
 .brand-t{font-family:var(--display);font-size:18px;line-height:1.1;color:#fff3d6}
 .brand-t small{display:block;font-family:-apple-system,"Segoe UI",Arial,sans-serif;font-size:12px;opacity:.75;margin-top:2px}
 .save-ind{font-size:12px;opacity:.8;white-space:nowrap;display:flex;align-items:center;gap:4px}
+.save-ind.off,.save-ind.bad{padding:3px 9px;border-radius:999px;font-weight:700;background:#f6c945;color:#3a2a00;opacity:1}
+.save-ind.bad{background:#fff;color:#b00020}
 .tabs{display:flex;gap:6px;overflow-x:auto;padding:10px 10px 12px;scrollbar-width:none;-webkit-overflow-scrolling:touch;max-width:760px;margin:0 auto}
 .tabs::-webkit-scrollbar{display:none}
 .tab{--n:5px;flex:0 0 auto;display:flex;align-items:center;gap:6px;border:0;background:rgba(255,236,200,.13);color:#fff1d2;border-radius:5px;padding:7px 15px;font-size:14px;white-space:nowrap;
@@ -325,7 +327,7 @@ const CONFIG_DEFAULTS = {
 (function () {
 'use strict';
 
-const APP_VERSION = '1.3.1';
+const APP_VERSION = '1.3.2';
 
 /* ---------------------------------------------------------------------
    v1.3 – למה משובים נעלמו, ואיך זה עובד עכשיו
@@ -445,13 +447,13 @@ const EXERCISES = [
     ]
   },
   {
-    key: 'etzioni_yoram', order: 3, title: 'משפחת עציוני', tab: 'יורם עציוני', icon: 'yoram',
-    character: { fixed: true, name: 'יורם עציוני' },
+    key: 'etzioni_yoram', order: 3, title: 'משפחת עציוני', tab: 'יורם ירקוני', icon: 'yoram',
+    character: { fixed: true, name: 'יורם ירקוני' },
     blocks: [ { t: 'ratings', dims: STD_DIMS }, notableQ(3, ' ועל הרושם שיצר.') ]
   },
   {
-    key: 'etzioni_aharon', order: 4, title: 'משפחת עציוני', tab: 'אהרון עציוני', icon: 'aharon',
-    character: { fixed: true, name: 'אהרון עציוני' },
+    key: 'etzioni_aharon', order: 4, title: 'משפחת עציוני', tab: 'אהרון כהן', icon: 'aharon',
+    character: { fixed: true, name: 'אהרון כהן' },
     blocks: [ { t: 'ratings', dims: STD_DIMS }, notableQ(3, ' ועל הרושם שיצר.') ]
   },
   {
@@ -554,6 +556,11 @@ function normalize(raw) {
         s.uploadedFor = { key, actor: u[0], cand: u[5] };
       } else s.uploadedSig = null;
     }
+    // דמות קבועה ששמה עודכן (1.3.2): משוב שכבר הועלה נשאר "הועלה"
+    if (ex.character.fixed && s.uploadedSig) {
+      const u = parseJson(s.uploadedSig);
+      if (Array.isArray(u) && u.length > 6) { u[6] = ex.character.name; s.uploadedSig = JSON.stringify(u); }
+    }
     if (!raw.lastActivity && s.updatedAt && s.updatedAt > last) last = s.updatedAt;
   }
   st.lastActivity = last || nowISO();
@@ -621,13 +628,20 @@ async function liveFormIds() {      // טפסים שפתוחים כרגע בלש
 }
 
 let state = blankState();
-let saveTimer = null;
+let saveTimer = null, saveOk = true;
+// הסרגל העליון גלוי תמיד, גם כשגוללים למטה
+function paintSave() {
+  const el = $('#saveInd'), off = navigator.onLine === false;
+  el.className = 'save-ind' + (saveOk ? off ? ' off' : '' : ' bad');
+  el.innerHTML = (saveOk ? `${icon('check', 14, 2.2)} נשמר במכשיר` : '⚠ לא נשמר במכשיר') + (off ? ' · אין אינטרנט' : '');
+}
 function save(now) {
   clearTimeout(saveTimer);
   const doit = () => {
     const ok = writeForm(state);
     lsSet(CACHE_KEY, JSON.stringify(state.cache));
-    $('#saveInd').innerHTML = ok ? `${icon('check', 14, 2.2)} נשמר במכשיר` : '⚠ לא נשמר במכשיר';
+    if (ok !== saveOk) { saveOk = ok; renderAlerts(); if (!ok) toast('הטופס לא נשמר במחשב הזה. יש להעלות לשרת או לשמור קובץ גיבוי לפני סגירת הלשונית', 'err', 6000); }
+    paintSave();
   };
   if (now) doit(); else saveTimer = setTimeout(doit, 250);
 }
@@ -1140,6 +1154,9 @@ async function refreshTabs() {
 }
 function renderAlerts() {
   const out = [];
+  if (!saveOk) out.push(`<div class="alert bad" data-alert="nosave">${icon('alert', 20)}<div><b>הטופס לא נשמר במחשב הזה</b> (הדפדפן חוסם שמירה, או שאין מקום). אין לסגור או לרענן את הלשונית לפני שמעלים לשרת, או שומרים קובץ גיבוי בלשונית "פרטים".</div></div>`);
+  if (navigator.onLine === false) out.push(`<div class="alert" data-alert="offline">${icon('alert', 20)}<div><b>אין חיבור לאינטרנט.</b> ` +
+    (saveOk ? 'אפשר להמשיך למלא: כל שינוי נשמר אוטומטית במחשב הזה, גם אם הלשונית נסגרת. ' : '') + 'כשהחיבור יחזור, יש להעלות מהמסך האחרון.</div></div>');
   if (others.length) {
     const mine = normName(state.actor);
     out.push(`<div class="alert" data-alert="tabs">${icon('alert', 20)}<div><b>שים לב: השאלון פתוח ב-${others.length + 1} לשוניות במחשב הזה.</b>` +
@@ -1291,11 +1308,11 @@ async function uploadAll() {
   if (noCand.length) { goTab(noCand[0].key); toast(`בתרגיל "${noCand[0].tab}" לא נבחר מועמד`, 'warn', 4000); return; }
   const pending = withData.filter(ex => status(ex) !== 'uploaded');
   if (!pending.length) { toast('כל התרגילים הממולאים כבר הועלו ✓', 'ok'); return; }
+  if (navigator.onLine === false) { toast(saveOk ? 'אין חיבור לאינטרנט. הנתונים שמורים במכשיר – נסה שוב כשיהיה חיבור.' : 'אין חיבור לאינטרנט, והטופס לא נשמר במחשב הזה. יש לשמור קובץ גיבוי בלשונית "פרטים".', 'err', 6000); return; }
   const incomplete = pending.filter(ex => missingList(ex, S(ex)).length);
   if (incomplete.length && await ask({ title: 'יש תרגילים שלא מולאו במלואם',
       text: incomplete.map(ex => '• ' + ex.tab + ' – חסר: ' + missingList(ex, S(ex)).join(', ')).join('\n') + '\n\nאפשר להעלות עכשיו, להשלים אחר כך ולהעלות שוב. הנתונים בשרת יתעדכנו.',
       buttons: [['go', 'להעלות בכל זאת', 'primary'], ['cancel', 'חזרה להשלמה']] }) !== 'go') return;
-  if (navigator.onLine === false) { toast('אין חיבור לאינטרנט. הנתונים שמורים במכשיר – נסה שוב כשיהיה חיבור.', 'err', 5000); return; }
 
   uploading = true;
   const btn = $('#btnUpload');
@@ -1663,6 +1680,13 @@ document.addEventListener('visibilitychange', () => {
 window.addEventListener('pagehide', () => { save(true); if (!HAS_LOCKS) dropForm(); });
 window.addEventListener('pageshow', e => { if (e.persisted) location.reload(); });     // חזרה מ"אחורה": תופסים את הטופס מחדש
 window.addEventListener('beforeunload', e => { if (pendingOf(state).length) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('offline', () => { save(true); renderAlerts(); if (saveOk) toast('אין אינטרנט. אפשר להמשיך למלא – הכול נשמר במחשב הזה', 'warn', 5000); });
+window.addEventListener('online', () => {
+  renderAlerts(); paintSave();
+  if (srvState.kind !== 'ok' && !needGate()) loadCenters();
+  const n = pendingOf(state).length;
+  if (n) toast(`החיבור לאינטרנט חזר. ${n === 1 ? 'תרגיל אחד מחכה' : n + ' תרגילים מחכים'} להעלאה מהמסך האחרון`, 'ok', 5000);
+});
 let tabsTimer = null;
 window.addEventListener('storage', e => {
   if (e.key === OLD_KEY) oldTab = !!e.newValue;
